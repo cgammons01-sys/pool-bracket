@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.10.30">
+<meta name="pb-version" content="2026.11.15.1">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -212,9 +212,9 @@ body.board main{padding:8px}
 body.board #brackets{margin-bottom:0}
 body.board .match{font-size:calc(var(--fs,12px) + 1px)}
 body.board .round h3{font-size:12px}
-#boardExit{display:none;position:fixed;top:10px;right:14px;z-index:20;opacity:.55;background:var(--panel)}
-body.board #boardExit{display:inline-block}
-#boardExit:hover{opacity:1}
+#boardCtl{display:none;position:fixed;top:10px;right:14px;z-index:20;gap:6px}
+body.board #boardCtl{display:flex}
+#boardCtl button{opacity:.55;background:var(--panel)}#boardCtl button:hover{opacity:1}#boardCtl button[hidden]{display:none}
 /* Board-mode info cards, placed in the empty corners next to the single-game final columns */
 .ov{display:none}
 body.board #brackets>.panel{position:relative}
@@ -241,19 +241,19 @@ body.board:not(.compact) .ov .chips{display:block;margin:0}
 body.board:not(.compact) .ov .chips .chip{display:flex;border:0;border-bottom:1px solid #1e2a23;border-radius:0;padding:1px 0;gap:6px;max-width:none}
 body.board:not(.compact) .ov .chips .chip:last-child{border-bottom:0}
 body.board:not(.compact) .ov .chips .chip b{min-width:2.1em;text-align:center;padding:0 4px;line-height:1.35}
-body.viewer #boardExit,body.viewer #viewToggle,body.viewer #boardBtn{display:none!important}
+body.viewer #boardCtl,body.viewer #viewToggle,body.viewer #boardBtn{display:none!important}
 /* Board on phones / tablets in portrait: one bracket at a time with tabs, readable card sizes, scroll instead of shrink */
 #cmpBar,#cmpTop,#cmpBottom{display:none}
 body.board.compact #cmpBar{display:flex;position:sticky;top:0;z-index:6;gap:6px;align-items:center;background:var(--bg);padding:6px 0 8px;margin:-8px 0 6px}
 #cmpBar .tab{flex:1;padding:10px 6px;font-size:15px;font-weight:700;border-radius:8px;background:var(--panel);color:var(--muted)}
 #cmpBar .tab.on{background:var(--felt);border-color:var(--felt);color:#fff}
 #cmpBar .tab b{display:inline-block;min-width:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--gold);color:#1a1200;font-size:12px}
-#cmpBar .x{flex:0 0 auto;padding:10px 12px}
+#cmpBar .x{flex:0 0 auto;padding:10px 12px}#cmpBar .x[hidden]{display:none}
 body.viewer #cmpBar .x{display:none}
 body.board.compact #cmpTop,body.board.compact #cmpBottom{display:block}
 body.board.compact #cmpBottom{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px}
 @media (min-width:640px){body.board.compact #cmpBottom{grid-template-columns:1fr 1fr}}
-body.board.compact #boardExit{display:none!important}
+body.board.compact #boardCtl{display:none!important}
 body.board.compact #brackets{display:block!important}
 body.board.compact #brackets .divider{display:none!important}
 body.board.compact #brackets>.panel{border-radius:10px!important;border:1px solid var(--line)!important;padding:10px 8px}
@@ -345,7 +345,7 @@ body.showall .p .seed{display:var(--seed,inline)}
   </div>
 </header>
 
-<button id="boardExit" class="noprint" title="Back to the full page (Esc)">✕ Exit Board View</button>
+<div id="boardCtl" class="noprint"><button id="boardFs" title="Hide the browser's address bar and toolbars">⛶ Full Screen</button><button id="boardExit" title="Back to the full page (Esc)">✕ Exit Board View</button></div>
 <span id="verTag" class="noprint"></span>
 <main>
 <section id="setup">
@@ -409,7 +409,7 @@ body.showall .p .seed{display:var(--seed,inline)}
     <p class="hint">Winners enter the main bracket. Play-in losers are eliminated.</p>
     <div class="bracket"><div class="rounds" id="pb"></div></div>
   </div>
-  <div id="cmpBar"><button type="button" class="tab" data-tab="W">Winners</button><button type="button" class="tab" data-tab="L">Losers</button><button type="button" class="x" id="cmpExit" title="Leave board view">✕</button></div>
+  <div id="cmpBar"><button type="button" class="tab" data-tab="W">Winners</button><button type="button" class="tab" data-tab="L">Losers</button><button type="button" class="x" id="cmpFs" title="Full Screen">⛶</button><button type="button" class="x" id="cmpExit" title="Leave board view">✕</button></div>
   <div id="cmpTop"><div id="cmpStatus"></div></div>
   <div id="brackets">
     <div class="panel" style="margin-bottom:16px">
@@ -747,7 +747,7 @@ let VIEW_BEFORE_BOARD=null;
 function setBoard(on){
   if(on===isBoard())return;
   if(on){VIEW_BEFORE_BOARD=isShowAll();document.body.classList.add('board','showall');}
-  else{document.body.classList.remove('board');document.body.classList.toggle('showall',!!VIEW_BEFORE_BOARD);}
+  else{document.body.classList.remove('board');document.body.classList.toggle('showall',!!VIEW_BEFORE_BOARD);if(FS_BY_BOARD){FS_BY_BOARD=false;fsExit();}}
   FIT_SHRINK=0;if(T&&M)render();
 }
 // Show All: size columns and cards so both brackets + finals fit the window with no scrolling
@@ -1283,7 +1283,18 @@ function applyView(all){
   FIT_SHRINK=0;if(T&&M)render();
 }
 $('#viewToggle').onclick=()=>applyView(!document.body.classList.contains('showall'));
-$('#boardBtn').onclick=()=>setBoard(true);$('#boardExit').onclick=()=>setBoard(false);$('#cmpExit').onclick=()=>setBoard(false);
+// True full screen for Board view (hides the address bar and toolbars). Leaving full screen also leaves Board view.
+var FS_BY_BOARD=false;
+const FS_OK=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fsEnter(){const d=document.documentElement,f=d.requestFullscreen||d.webkitRequestFullscreen;if(!FS_OK||!f||fsEl())return;
+  FS_BY_BOARD=true;try{const p=f.call(d,{navigationUI:'hide'});if(p&&p.catch)p.catch(()=>{FS_BY_BOARD=false;fsSync();});}catch(e){FS_BY_BOARD=false;}}
+function fsExit(){if(!fsEl())return;const f=document.exitFullscreen||document.webkitExitFullscreen;try{const p=f.call(document);if(p&&p.catch)p.catch(()=>{});}catch(e){}}
+function fsSync(){const on=!!fsEl();['#boardFs','#cmpFs'].forEach(s=>{const b=$(s);if(b)b.hidden=!FS_OK||on;});}
+function onFsChange(){if(!fsEl()&&FS_BY_BOARD){FS_BY_BOARD=false;if(isBoard()&&!VIEWER)setBoard(false);}fsSync();FIT_SHRINK=0;if(T&&M&&isBoard())render();}
+document.addEventListener('fullscreenchange',onFsChange);document.addEventListener('webkitfullscreenchange',onFsChange);
+$('#boardFs').onclick=fsEnter;$('#cmpFs').onclick=fsEnter;fsSync();
+$('#boardBtn').onclick=()=>{setBoard(true);fsEnter();};$('#boardExit').onclick=()=>setBoard(false);$('#cmpExit').onclick=()=>setBoard(false);
 document.querySelectorAll('#cmpBar .tab').forEach(b=>b.onclick=()=>{CMP_TAB=b.dataset.tab;try{localStorage.setItem('pb.tab',CMP_TAB);}catch(e){}window.scrollTo(0,0);if(T&&M)render();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isBoard()&&!VIEWER)setBoard(false);});
 try{applyView(localStorage.getItem('poolbracket.view')==='all');}catch(e){}
