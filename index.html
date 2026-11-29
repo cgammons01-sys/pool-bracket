@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.15.1">
+<meta name="pb-version" content="2026.11.29.1">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -334,6 +334,7 @@ body.showall .p .seed{display:var(--seed,inline)}
     <button id="boardBtn" title="Brackets only, full screen (Esc to exit)">🖥 Board</button>
     <button id="undo" class="tdonly">↶ Undo</button>
     <button id="redraw" class="tdonly" title="Reshuffle the draw (only before any match is played)">🔀 Redraw</button>
+    <button id="lateBtn" class="tdonly" title="Add a player who arrived after the bracket was drawn">➕ Add Late Player</button>
     <button id="bcBtn" class="tdonly" title="Put the live bracket on the internet for anyone with the link">📡 Broadcast</button>
     <button id="brBtn" class="tdonly" title="Break & Run pot: ticket sales and the prize wheel">🎡 B&amp;R Pot</button>
     <button id="export" class="tdonly">💾 Save File</button>
@@ -556,11 +557,12 @@ function bracketPlan(P,playin){
 function compute(){
   const P=T.players.length,k=T.k||0;
   M=buildMatches(T.N,k,T.layout||1,fmtOf(T));
-  const order=seedOrder(T.N),direct=P-2*k;
+  // Late entries (T.seat) sit in former bye spots; T.P0 keeps the original field size so every other spot stays put
+  const order=seedOrder(T.N),base=T.P0!=null?T.P0:P,direct=base-2*k;
   // Byes are spread one per round-2 game (standard seed placement). A round-1 loser whose losers-Rd1 opponent is a
   // bye advances automatically and meets a round-2 loser, which is the standard printed-sheet structure for odd fields.
   // seeds 1..direct = players who skip the play-in; remaining seeds are filled by play-in winners; past P = BYE
-  const pl=s=>s<=direct?(2*k+s-1):(s-direct<=k?null:'BYE');
+  const pl=s=>(T.seat&&T.seat[s]!=null)?T.seat[s]:s<=direct?(2*k+s-1):(s-direct<=k?null:'BYE');
   M.W[1].forEach((m,i)=>{m.p1=pl(order[2*i]);m.p2=pl(order[2*i+1]);});
   // play-in match i: players 2i, 2i+1 → winner takes seed direct+1+i
   M.PI.forEach((m,i)=>{m.p1=2*i;m.p2=2*i+1;const seed=direct+1+i,slot=order.indexOf(seed);m.wTo=[M.W[1][slot>>1].id,slot&1];});
@@ -581,7 +583,9 @@ function compute(){
     }
   }
   // Match numbers: sequential in play order, skipping bye matches (nobody plays those)
-  let n=1;for(const m of M.order){if(m.p1==='BYE'||m.p2==='BYE')continue;m.num=n++;}
+  // After a late entry the existing numbers are frozen (T.numFix) and any newly real matches are numbered after them
+  if(T.numFix){let mx=0;for(const v of Object.values(T.numFix))mx=Math.max(mx,v);for(const m of M.order){if(m.p1==='BYE'||m.p2==='BYE')continue;m.num=T.numFix[m.id]||++mx;}}
+  else{let n=1;for(const m of M.order){if(m.p1==='BYE'||m.p2==='BYE')continue;m.num=n++;}}
   // Routing labels: where each match's loser drops to, and which match feeds each empty slot
   M.src={};
   for(const m of M.all){
@@ -1298,10 +1302,104 @@ $('#boardBtn').onclick=()=>{setBoard(true);fsEnter();};$('#boardExit').onclick=(
 document.querySelectorAll('#cmpBar .tab').forEach(b=>b.onclick=()=>{CMP_TAB=b.dataset.tab;try{localStorage.setItem('pb.tab',CMP_TAB);}catch(e){}window.scrollTo(0,0);if(T&&M)render();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&isBoard()&&!VIEWER)setBoard(false);});
 try{applyView(localStorage.getItem('poolbracket.view')==='all');}catch(e){}
-$('#undo').onclick=()=>{if(!T.history.length)return;T.results=JSON.parse(T.history.pop());render();};
+$('#undo').onclick=()=>{if(!T.history.length)return;const s=JSON.parse(T.history.pop());
+  if(s&&s.__full){for(const k of LATE_KEYS){if(s[k]===undefined)delete T[k];else T[k]=s[k];}}else T.results=s;render();};
 $('#redraw').onclick=()=>{if(Object.keys(T.results).length)return;
   if(!confirm('Redraw the bracket?\n\nEvery matchup changes and any pairings you have already announced are void. This cannot be undone.'))return;
-  if(T.entrants){const a=arrange(T.entrants,T.draw,T.N);T.players=a.map(e=>e.name);T.skills=a.map(e=>e.sl);}else shuffle(T.players);render();};
+  if(T.entrants){const a=arrange(T.entrants,T.draw,T.N);T.players=a.map(e=>e.name);T.skills=a.map(e=>e.sl);}else shuffle(T.players);
+  delete T.seat;delete T.P0;delete T.numFix;render();};
+
+/* ---------- Late entry: a player who arrives after the draw ----------
+   1) An open bye spot: the newcomer takes it and plays the player who had the bye. Nothing else changes.
+      A spot only counts as open if filling it keeps every recorded result and every match on a table exactly as is.
+   2) No open spot and nothing played yet: redraw at the size the bigger field needs.
+   3) Otherwise: not possible without changing matches already set. */
+const LATE_KEYS=['players','skills','entrants','seat','P0','numFix','results','active','N','payout'];
+function lateSnapshot(){const s={__full:1};for(const k of LATE_KEYS)s[k]=T[k]===undefined?undefined:JSON.parse(JSON.stringify(T[k]));return s;}
+function lateRestore(s){for(const k of LATE_KEYS){if(s[k]===undefined)delete T[k];else T[k]=JSON.parse(JSON.stringify(s[k]));}}
+function lateApply(seed,nm,sl){
+  const base=T.P0!=null?T.P0:T.players.length,nums={};M.all.forEach(m=>{if(m.num)nums[m.id]=m.num;});
+  T.P0=base;T.seat=Object.assign({},T.seat||{});T.seat[seed]=T.players.length;
+  T.players=T.players.concat(nm);T.skills=(T.skills||T.players.map(()=>null)).slice(0,T.players.length-1).concat(sl);
+  if(T.entrants)T.entrants=T.entrants.concat({name:nm,sl});
+  T.numFix=Object.assign({},T.numFix||{},nums);
+}
+function lateOptions(nm,sl){
+  compute();
+  const base=T.P0!=null?T.P0:T.players.length,order=seedOrder(T.N),seat=T.seat||{},open=[],out=[];
+  for(let s=base+1;s<=T.N;s++)if(seat[s]==null)open.push(s);
+  const snap=lateSnapshot(),resKeys=Object.keys(T.results).sort().join(),act=Object.keys(T.active||{}).sort().join(),prevLT={};
+  M.all.forEach(m=>{if(m.loserTo)prevLT[m.id]=m.loserTo;});
+  for(const s of open){
+    const pos=order.indexOf(s),m0=M.W[1][pos>>1],opp=(pos&1)?m0.p1:m0.p2;
+    lateApply(s,nm,sl);compute();
+    const ok=Object.keys(T.results).sort().join()===resKeys&&Object.keys(T.active||{}).sort().join()===act&&typeof opp==='number';
+    if(ok){const m=M.W[1][pos>>1],nx=m.wTo&&M.byId[m.wTo[0]];
+      // the neighbouring round-1 game whose loser used to skip the (empty) losers spot now plays there too
+      const src=m.lTo&&M.all.find(x=>x!==m&&x.lTo&&x.lTo[0]===m.lTo[0]);let side=null;
+      if(src&&src.num&&prevLT[src.id]!==m.loserTo){const done=src.winner!==null;side={num:src.num,a:name(src.p1),b:name(src.p2),was:prevLT[src.id]||null,loser:done?name(src.winner===1?src.p2:src.p1):null};}
+      out.push({seed:s,opp,oppSl:T.skills&&T.skills[opp],num:m.num,label:m.label,next:nx&&nx.num,loserTo:m.loserTo||null,lTo:!!m.lTo,side});}
+    lateRestore(snap);compute();
+  }
+  return{open:open.length,slots:out};
+}
+async function addLatePlayer(){
+  if(!T)return;
+  const skill=T.draw==='skill',box=document.createElement('div');
+  box.innerHTML=`<p>For someone who shows up after the bracket was drawn. You'll see exactly what will happen before anything changes.</p>
+    <div class="row"><label style="flex:1">Player Name<input id="lpName" autocomplete="off" style="width:100%"></label>
+      <label>Skill Level<select id="lpSl"><option value="">${skill?'Choose…':'None'}</option>${[1,2,3,4,5,6,7,8,9].map(n=>`<option>${n}</option>`).join('')}</select></label></div>
+    <label class="brchk" style="margin-top:8px"><input type="checkbox" id="lpPaid"> Paid</label>
+    <div class="err" id="lpErr"></div>`;
+  let nm='',sl=null;
+  for(;;){
+    const go=await dialog({title:'Add Late Player',body:box,buttons:[{label:'Cancel',value:false},{label:'Next →',value:true,primary:true}]});
+    if(!go)return;
+    nm=box.querySelector('#lpName').value.trim();sl=+box.querySelector('#lpSl').value||null;const e=box.querySelector('#lpErr');
+    if(!nm)e.textContent='Enter the player\'s name.';
+    else if(skill&&!sl)e.textContent='This tournament uses the skill-grouped draw, so pick a skill level.';
+    else if(!box.querySelector('#lpPaid').checked)e.textContent='Mark the player as Paid first.';
+    else break;
+  }
+  let k=nm,c=2;while(T.players.includes(k))k=`${nm} (${c++})`;nm=k;
+  const played=Object.keys(T.results).length>0,onTable=Object.keys(T.active||{}).length>0;
+  const P=T.players.length,opts=lateOptions(nm,sl);
+  if(opts.slots.length){
+    const band=v=>v>=6?3:v>=4?2:1,same=sl?opts.slots.filter(o=>o.oppSl&&band(o.oppSl)===band(sl)):[];
+    const pool=same.length?same:opts.slots,pick=pool[brRandInt(pool.length)];
+    const body=document.createElement('div');
+    const desc=o=>{const lose=M.fmt==='single'||!o.lTo?'The loser is out.':o.loserTo?`The loser drops to Match #${o.loserTo}.`:'The loser drops to the losers bracket.';
+      const sd=o.side?`<br><span class="muted">Also: ${o.side.loser?`<b>${esc(o.side.loser)}</b>, who lost Match #${o.side.num},`:`the loser of Match #${o.side.num} (${esc(o.side.a)} v ${esc(o.side.b)})`} will play in Match #${o.loserTo} against this match's loser${o.side.was?`, instead of going straight to Match #${o.side.was}`:''}.</span>`:'';
+      return `<b>${esc(nm)}</b> plays <b>${esc(T.players[o.opp])}</b>, who had a bye, in <b>Match #${o.num}</b>.${o.next?` The winner goes on to Match #${o.next}, exactly as already drawn.`:''} ${lose}${sd}`;};
+    body.innerHTML=`<p>There ${opts.slots.length===1?'is 1 open bye spot':`are ${opts.slots.length} open bye spots`} in this ${T.N}-player bracket.</p>
+      ${opts.slots.length>1?`<div class="row"><label style="flex:1">Opponent (Player With a Bye)<select id="lpOpp" style="width:100%">${opts.slots.map((o,i)=>`<option value="${i}"${o===pick?' selected':''}>${esc(T.players[o.opp])}${o.oppSl?` (SL ${o.oppSl})`:''}</option>`).join('')}</select></label></div>
+      <p class="muted" style="margin-top:4px">Picked at random${same.length?' from players in the same skill band':''}. You can choose a different one.</p>`:''}
+      <p id="lpDesc"></p>
+      <p class="muted">All results, other matchups and match numbers stay the same. The new match is numbered after the existing ones. The pot and payouts update for ${P+1} players.</p>`;
+    const sel=body.querySelector('#lpOpp'),upd=()=>{body.querySelector('#lpDesc').innerHTML=desc(sel?opts.slots[+sel.value]:pick);};upd();if(sel)sel.onchange=upd;
+    if(!await dialog({title:`Add ${nm}?`,body,buttons:[{label:'Cancel',value:false},{label:'Add Player',value:true,primary:true}]}))return;
+    const o=sel?opts.slots[+sel.value]:pick;
+    pushHistory(JSON.stringify(lateSnapshot()));
+    lateApply(o.seed,nm,sl);
+  }else if(!played&&!onTable){
+    const N2=bracketPlan(P+1,false).N;
+    if(!await dialog({title:'Redraw the Bracket?',body:`<p>The ${T.N}-player bracket is full, so there's no open spot for <b>${esc(nm)}</b>.</p>
+      <p>No matches have been played yet, so the bracket can be redrawn as a <b>${N2}-player bracket</b> with ${P+1} players (${N2-P-1} bye${N2-P-1===1?'':'s'}).</p>
+      <p><b>Every matchup will change</b>, so any pairings you've announced are void.</p>`,buttons:[{label:'Cancel',value:false},{label:'Redraw and Add',value:true,danger:true}]}))return;
+    pushHistory(JSON.stringify(lateSnapshot()));
+    const ents=(T.entrants||T.players.map((n,i)=>({name:n,sl:T.skills?T.skills[i]:null}))).concat({name:nm,sl});
+    const a=arrange(ents,T.draw,N2);
+    T.entrants=ents;T.players=a.map(e=>e.name);T.skills=a.map(e=>e.sl);T.N=N2;T.results={};T.active={};delete T.seat;delete T.P0;delete T.numFix;
+  }else{
+    const why=opts.open?'Every player who had a bye has already played or is on a table, so their spots are no longer open.'
+      :`The ${T.N}-player bracket is full and matches have already ${played?'been played':'started'}.`;
+    await dialog({title:`Can't Add ${nm}`,body:`<p>${why}</p><p>Adding a player now would mean changing matches that are already set, so this isn't possible for this tournament.</p>`,buttons:[{label:'OK',value:null,primary:true}]});
+    return;
+  }
+  normalizePay(T.payout,T.players.length,fmtOf(T));
+  render();
+}
+$('#lateBtn').onclick=addLatePlayer;
 $('#newT').onclick=()=>{if(!confirm('Start a new tournament? The current bracket will be cleared (save it to a file first if you need it).'))return;
   setRoster([]);if(!$('#rsTextWrap').hidden)rosterTextMode(false);applySetupDefaults();$('#tdate').value=new Date().toISOString().slice(0,10);
   T=null;localStorage.removeItem(KEY);$('#tourney').hidden=true;$('#tbar').hidden=true;$('#setup').hidden=false;$('#hdrsub').textContent='Double Elimination · 8-Ball / 9-Ball';};
