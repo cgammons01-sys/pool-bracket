@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.29.2">
+<meta name="pb-version" content="2026.11.29.3">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -1213,7 +1213,7 @@ function updateHint(){
   if(typeof SETUP_PAY!=='undefined')SETUP_PAY.refresh();
   const h=$('#byehint');if(P<3){h.textContent='';return;}
   const std=bracketPlan(P,false);
-  h.textContent=std.N===P?`Full ${std.N}-player bracket, no byes.`:`${std.N}-player bracket, ${std.N-P} bye${std.N-P===1?'':'s'} (bye players start in round 2).`;
+  h.textContent=std.N===P?`Full ${std.N}-spot bracket, no byes.`:`${std.N}-spot bracket: ${std.N-P} player${std.N-P===1?' gets a first-round bye':'s get first-round byes'} and start in round 2.`;
 }
 $('#names').oninput=updateHint;
 
@@ -1372,7 +1372,7 @@ async function addLatePlayer(){
     const desc=o=>{const lose=M.fmt==='single'||!o.lTo?'The loser is out.':o.loserTo?`The loser drops to Match #${o.loserTo}.`:'The loser drops to the losers bracket.';
       const sd=o.side?`<br><span class="muted">Also: ${o.side.loser?`<b>${esc(o.side.loser)}</b>, who lost Match #${o.side.num},`:`the loser of Match #${o.side.num} (${esc(o.side.a)} v ${esc(o.side.b)})`} will play in Match #${o.loserTo} against this match's loser${o.side.was?`, instead of going straight to Match #${o.side.was}`:''}.</span>`:'';
       return `<b>${esc(nm)}</b> plays <b>${esc(T.players[o.opp])}</b>, who had a bye, in <b>Match #${o.num}</b>.${o.next?` The winner goes on to Match #${o.next}, exactly as already drawn.`:''} ${lose}${sd}`;};
-    body.innerHTML=`<p>There ${opts.slots.length===1?'is 1 open bye spot':`are ${opts.slots.length} open bye spots`} in this ${T.N}-player bracket.</p>
+    body.innerHTML=`<p>There ${opts.slots.length===1?'is 1 open bye spot':`are ${opts.slots.length} open bye spots`} in this ${T.N}-spot bracket.</p>
       ${opts.slots.length>1?`<div class="row"><label style="flex:1">Opponent (Player With a Bye)<select id="lpOpp" style="width:100%">${opts.slots.map((o,i)=>`<option value="${i}"${o===pick?' selected':''}>${esc(T.players[o.opp])}${o.oppSl?` (SL ${o.oppSl})`:''}</option>`).join('')}</select></label></div>
       <p class="muted" style="margin-top:4px">Picked at random${same.length?' from players in the same skill band':''}. You can choose a different one.</p>`:''}
       <p id="lpDesc"></p>
@@ -1384,8 +1384,8 @@ async function addLatePlayer(){
     lateApply(o.seed,nm,sl);
   }else if(!played&&!onTable){
     const N2=bracketPlan(P+1,false).N;
-    if(!await dialog({title:'Redraw the Bracket?',body:`<p>The ${T.N}-player bracket is full, so there's no open spot for <b>${esc(nm)}</b>.</p>
-      <p>No matches have been played yet, so the bracket can be redrawn as a <b>${N2}-player bracket</b> with ${P+1} players (${N2-P-1} bye${N2-P-1===1?'':'s'}).</p>
+    if(!await dialog({title:'Redraw the Bracket?',body:`<p>All ${T.N} spots in the bracket are filled, so there's no open spot for <b>${esc(nm)}</b>.</p>
+      <p>No matches have been played yet, so the bracket can be redrawn for <b>${P+1} players</b>. Brackets come in 4, 8, 16, 32 and 64 spots, so ${P+1} players use a ${N2}-spot bracket: <b>${N2-P-1} player${N2-P-1===1?' gets a first-round bye':'s get first-round byes'}</b> and ${2*(P+1)-N2} play${2*(P+1)-N2===2?' the opening match':' in round 1'}.</p>
       <p><b>Every matchup will change</b>, so any pairings you've announced are void.</p>`,buttons:[{label:'Cancel',value:false},{label:'Redraw and Add',value:true,danger:true}]}))return;
     pushHistory(JSON.stringify(lateSnapshot()));
     const ents=(T.entrants||T.players.map((n,i)=>({name:n,sl:T.skills?T.skills[i]:null}))).concat({name:nm,sl});
@@ -1393,7 +1393,7 @@ async function addLatePlayer(){
     T.entrants=ents;T.players=a.map(e=>e.name);T.skills=a.map(e=>e.sl);T.N=N2;T.results={};T.active={};delete T.seat;delete T.P0;delete T.numFix;
   }else{
     const why=opts.open?'Every player who had a bye has already played or is on a table, so their spots are no longer open.'
-      :`The ${T.N}-player bracket is full and matches have already ${played?'been played':'started'}.`;
+      :`All ${T.N} spots in the bracket are filled and matches have already ${played?'been played':'started'}.`;
     await dialog({title:`Can't Add ${nm}`,body:`<p>${why}</p><p>Adding a player now would mean changing matches that are already set, so this isn't possible for this tournament.</p>`,buttons:[{label:'OK',value:null,primary:true}]});
     return;
   }
