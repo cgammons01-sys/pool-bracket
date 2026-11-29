@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.29.3">
+<meta name="pb-version" content="2026.11.29.4">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -56,6 +56,7 @@ textarea{width:100%;min-height:260px;resize:vertical}
 .rs-row .rs-x{padding:2px 8px;color:var(--muted);font-size:13px}.rs-row .rs-x:hover{color:#f3b3ae;border-color:var(--red)}
 .rs-row.paid{background:#1d4a31}.rs-row.paid .rs-name{color:#fff;font-weight:600}.rs-row.paid .rs-n{color:#9fe0b6}
 .rs-empty{padding:12px;margin:0}
+.resume{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#1d2618;border:1px solid var(--gold);border-radius:10px;padding:12px 16px;margin-bottom:16px}.resume .rt{flex:1;min-width:220px}.resume .rt b{color:var(--gold)}.resume .rt small{display:block;color:var(--muted);margin-top:2px}.resume button{font-size:15px;padding:9px 18px}
 .rs-demo{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}.rs-demo summary{cursor:pointer;color:var(--muted);font-size:13px;user-select:none}.rs-demo summary:hover{color:var(--text)}.rs-demo[open] summary{color:var(--gold);margin-bottom:6px}
 .rs-row.unpaid{background:#4a2320;box-shadow:inset 3px 0 0 var(--red)}
 .rs-undo{font-size:13px;color:var(--muted);margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.rs-undo button{padding:2px 10px;font-size:13px}
@@ -350,6 +351,7 @@ body.showall .p .seed{display:var(--seed,inline)}
 <span id="verTag" class="noprint"></span>
 <main>
 <section id="setup">
+  <div id="resumeBox" class="resume noprint" hidden></div>
   <div class="grid">
     <div class="panel">
       <h2>Players</h2>
@@ -1129,8 +1131,8 @@ function save(){
     const s=JSON.stringify(T);localStorage.setItem(KEY,s);
     // rolling backups: keep the last 20 distinct states
     let b=[];try{b=JSON.parse(localStorage.getItem(BAK)||'[]');}catch(e){}
-    const res=JSON.stringify(T.results);
-    if(!b.length||b[0].res!==res){b.unshift({t:Date.now(),res,n:Object.keys(T.results).length,data:JSON.stringify({...T,history:[]})});b=b.slice(0,20);localStorage.setItem(BAK,JSON.stringify(b));}
+    const res=JSON.stringify(T.results),data=JSON.stringify({...T,history:[]});
+    if(!b.length||b[0].data!==data){b.unshift({t:Date.now(),res,n:Object.keys(T.results).length,data});b=b.slice(0,20);localStorage.setItem(BAK,JSON.stringify(b));}
   }catch(e){}
 }
 function showBackups(){
@@ -1403,11 +1405,29 @@ async function addLatePlayer(){
 $('#lateBtn').onclick=addLatePlayer;
 $('#newT').onclick=()=>{if(!confirm('Start a new tournament? The current bracket will be cleared (save it to a file first if you need it).'))return;
   setRoster([]);if(!$('#rsTextWrap').hidden)rosterTextMode(false);applySetupDefaults();$('#tdate').value=new Date().toISOString().slice(0,10);
-  T=null;localStorage.removeItem(KEY);$('#tourney').hidden=true;$('#tbar').hidden=true;$('#setup').hidden=false;$('#hdrsub').textContent='Double Elimination · 8-Ball / 9-Ball';};
+  T=null;localStorage.removeItem(KEY);$('#tourney').hidden=true;$('#tbar').hidden=true;$('#setup').hidden=false;$('#hdrsub').textContent='Double Elimination · 8-Ball / 9-Ball';resumeBanner();};
 $('#export').onclick=()=>{const b=new Blob([JSON.stringify(T,null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);
   a.download=`${(T.name||'bracket').replace(/[^\w\- ]+/g,'')}${T.date?'-'+T.date:''}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
 $('#importBtn').onclick=()=>$('#importFile').click();
-$('#backups').onclick=showBackups;$('#backups2').onclick=showBackups;$('#importBtn2').onclick=()=>$('#importFile').click();
+$('#backups').onclick=showBackups;$('#backups2').onclick=showBackups;
+// One-button recovery: the newest automatic save of the last tournament, offered on the setup screen
+function lastSave(){try{const b=JSON.parse(localStorage.getItem(BAK)||'[]');if(!b.length)return null;const t=JSON.parse(b[0].data);return t&&t.players&&t.N?{when:b[0].t,t}:null;}catch(e){return null;}}
+function resumeBanner(){
+  const box=$('#resumeBox');if(!box)return;const s=VIEWER||T?null:lastSave();
+  if(!s){box.hidden=true;box.innerHTML='';return;}
+  const t=s.t,F=fmtOf(t),d=new Date(s.when),today=new Date().toDateString()===d.toDateString();
+  const n=Object.keys(t.results||{}).length;
+  box.hidden=false;
+  box.innerHTML=`<div class="rt"><b>Last Tournament: ${esc(t.name||FORMAT_NAMES[F])}</b> · ${esc(t.game||'')} · ${t.players.length} Players · ${n} Match${n===1?'':'es'} Decided
+    <small>Saved automatically ${today?'today':'on '+d.toLocaleDateString()} at ${d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</small></div>
+    <button type="button" class="primary" id="resumeBtn">↩ Resume Last Tournament</button>`;
+  $('#resumeBtn').onclick=async()=>{
+    const s2=lastSave();if(!s2)return;
+    const ok=await dialog({title:'Resume Last Tournament?',body:`<p>This reopens <b>${esc(s2.t.name||FORMAT_NAMES[fmtOf(s2.t)])}</b> (${s2.t.players.length} players) exactly as it was at ${new Date(s2.when).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}.</p>`,buttons:[{label:'No',value:false},{label:'Yes',value:true,primary:true}]});
+    if(!ok)return;
+    T=s2.t;T.history=[];T.active=T.active||{};T.results=T.results||{};box.hidden=true;render();if(T.bcast)pushState();
+  };
+}$('#importBtn2').onclick=()=>$('#importFile').click();
 $('#importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
   r.onload=()=>{try{const t=JSON.parse(r.result);if(!t.players||!t.N)throw 0;T=t;T.history=T.history||[];render();}catch(_){alert('Not a valid bracket file.');}};r.readAsText(f);e.target.value='';};
 $('#payEdit').onclick=e=>{e.preventDefault();if(T&&!VIEWER)editPayouts();};
@@ -1978,6 +1998,7 @@ function startWatching(code){
     return;
   }
   try{const s=localStorage.getItem(KEY);if(s){const t=JSON.parse(s);if(t&&t.players&&t.N){T=t;T.history=T.history||[];render();if(T.bcast){pushState();}return;}}}catch(e){}
+  resumeBanner();
 })();
 </script>
 </body>
