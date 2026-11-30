@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.30.4">
+<meta name="pb-version" content="2026.11.30.5">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -1560,7 +1560,7 @@ function openBreakRun(){
   function paint(){
     q('#brBalls').value=String(BR.balls);q('#brPrice').value=BR.price;q('#brAdded').value=BR.added;q('#brRm').value=BR.rmMode;const used=brUsed();
     const vals=brBallValues(),pot=brPot(),paid=brPaid(),rem=brRemaining();
-    {const n=brTickets(),pr=+BR.price||0,ad=+BR.added||0;q('#brTot').innerHTML=`Tickets Sold Today: <b>${n}</b> <span>(${n} × ${fmt(pr)} = ${fmt(n*pr)})</span>${ad?` · Carried Over <b>${fmt(ad)}</b>`:''} · Pot <b>${fmt(pot)}</b>`;}
+    {const n=brTickets(),pr=+BR.price||0,ad=+BR.added||0;q('#brTot').innerHTML=`Tickets Sold Today: <b>${n}</b> <span>(${n} × ${fmt(pr)} = <b>${fmt(n*pr)}</b>)</span>${ad?` · Carried Over <b>${fmt(ad)}</b>`:''} · Pot <b>${fmt(pot)}</b>`;}
     q('#brSum').innerHTML=`${brTickets()} Ticket${brTickets()===1?'':'s'} · Pot <b>${fmt(pot)}</b>${paid?` · Paid ${fmt(paid)} · <b>${fmt(brRemaining())}</b> Left`:''}`;
     q('#brVals').innerHTML=!pot?'<span class="hint">Set a ticket price and add tickets.</span>':!rem?'<span class="hint">The pot has been paid out.</span>':(paid?'Next Draw: ':'')+`<b>${fmt(vals[0])}</b> Per Ball`+(vals[BR.balls-1]!==vals[0]?` · Last Ball (${BR.balls}) <b>${fmt(vals[BR.balls-1])}</b>`:'')+` · Full Run <b>${fmt(rem)}</b>`;
     const col=brColors(),names=Object.keys(BR.tickets).sort((a,b)=>a.localeCompare(b));
