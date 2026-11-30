@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.30.3">
+<meta name="pb-version" content="2026.11.30.4">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -1592,7 +1592,7 @@ function openBreakRun(){
   q('#brAdded').onchange=e=>{BR.added=Math.max(0,+e.target.value||0);brSave();paint();};
   q('#brRm').onchange=e=>{BR.rmMode=e.target.value;changed();};
   const addName=n=>{n=(n||'').trim();if(!n)return;if(!(n in BR.tickets))BR.tickets[n]=0;};
-  q('#brPick').onchange=e=>{const n=e.target.value;if(!n)return;addName(n);BR.tickets[n]=(+BR.tickets[n]||0)+1;BR_OPEN=n;brArm();changed();};
+  q('#brPick').onchange=e=>{const n=e.target.value;if(!n)return;addName(n);BR_OPEN=n;brArm();changed();};   // added at 0 tickets, row opened so + is one tap away
   q('#brAddAll').onclick=()=>{const src=brSourceNames();if(!src.length){alert('Add players to the tournament first.');return;}src.forEach(addName);changed();};
   q('#brNewPot').onclick=async()=>{const rem=brHistoryOrPot();
     if(!await dialog({title:'Start a New Pot?',body:'<p>All tickets and draws in this pot will be cleared.</p>',buttons:[{label:'Cancel',value:false},{label:'Start New Pot',value:true,danger:true}]}))return;
