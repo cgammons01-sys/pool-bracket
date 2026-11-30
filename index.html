@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.29.4">
+<meta name="pb-version" content="2026.11.30.1">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -165,6 +165,7 @@ body.board #verTag,body.viewer #verTag{display:none}
 .brgrid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(300px,1.15fr);gap:20px;align-items:start}
 @media (max-width:820px){.brgrid{grid-template-columns:1fr}.brright{order:-1}}
 .brleft h4{margin:14px 0 6px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.brtot{font-size:15px;margin:2px 0 6px;color:var(--text)}.brtot b{color:var(--gold)}.brtot span{color:var(--muted)}
 .brvals{font-size:14px;color:var(--muted)}.brvals b{color:#7fc49a}
 .brlist{max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .brlist,.brov{scrollbar-width:thin;scrollbar-color:#3a4d41 transparent}
@@ -1486,6 +1487,7 @@ function openBreakRun(){
           <label>Added / Carried Over $<input type="number" id="brAdded" min="0" step="1"></label>
         </div>
         <div class="row"><label>After a Draw<select id="brRm"><option value="all">Take the Player Off the Wheel (All Their Tickets)</option><option value="one">Take Off Only the Ticket That Was Drawn</option><option value="none">Leave Every Ticket on the Wheel</option></select></label></div>
+        <div class="brtot" id="brTot"></div>
         <div class="brvals" id="brVals"></div>
         <h4>Tickets</h4>
         <div class="brlist" id="brList"></div>
@@ -1549,6 +1551,7 @@ function openBreakRun(){
   function paint(){
     q('#brBalls').value=String(BR.balls);q('#brPrice').value=BR.price;q('#brAdded').value=BR.added;q('#brRm').value=BR.rmMode;const used=brUsed();
     const vals=brBallValues(),pot=brPot(),paid=brPaid(),rem=brRemaining();
+    {const n=brTickets(),pr=+BR.price||0,ad=+BR.added||0;q('#brTot').innerHTML=`Tickets Sold Today: <b>${n}</b> <span>(${n} × ${fmt(pr)} = ${fmt(n*pr)})</span>${ad?` · Carried Over <b>${fmt(ad)}</b>`:''} · Pot <b>${fmt(pot)}</b>`;}
     q('#brSum').innerHTML=`${brTickets()} Ticket${brTickets()===1?'':'s'} · Pot <b>${fmt(pot)}</b>${paid?` · Paid ${fmt(paid)} · <b>${fmt(brRemaining())}</b> Left`:''}`;
     q('#brVals').innerHTML=!pot?'<span class="hint">Set a ticket price and add tickets.</span>':!rem?'<span class="hint">The pot has been paid out.</span>':(paid?'Next Draw: ':'')+`<b>${fmt(vals[0])}</b> Per Ball`+(vals[BR.balls-1]!==vals[0]?` · Last Ball (${BR.balls}) <b>${fmt(vals[BR.balls-1])}</b>`:'')+` · Full Run <b>${fmt(rem)}</b>`;
     const col=brColors(),names=Object.keys(BR.tickets).sort((a,b)=>a.localeCompare(b));
