@@ -11,7 +11,7 @@
 <!-- Built-in broadcast database. Filled in automatically when you download the hosted copy from the Broadcast setup,
      so people you share the app with can broadcast with one click instead of creating their own database. -->
 <meta name="pb-default-db" content="https://pool-bracket-aabd0-default-rtdb.firebaseio.com">
-<meta name="pb-version" content="2026.11.30.5">
+<meta name="pb-version" content="2026.12.05.1">
 <meta name="pb-owner" content="8a2c855b843601999226f70301194399cf759b8bc62fd838119026ce0ceb3161">
 <meta name="pb-default-host" content="https://cgammons01-sys.github.io/pool-bracket/">
 <link rel="manifest" id="manifest">
@@ -1158,9 +1158,7 @@ function parseEntrant(line){
   if(m&&m[1].trim())return{name:m[1].trim(),sl:+m[2]};
   return{name:line.trim(),sl:null};
 }
-// Arrange entrants into seed positions. Random: a plain shuffle. Skill: sort by level (ties shuffled) and fill the
-// round-1 games top to bottom, so each game and each pair of neighbouring games is as close in skill as the field allows;
-// bye games (fixed by the bracket structure) take a single player from wherever they fall in that order.
+// Arrange entrants into seed positions. Random: a plain shuffle. Listed: list order. Skill: same-band first-round games.
 function arrange(entrants,mode,N){
   const P=entrants.length;
   if(mode==='listed'){                                                  // fill round-1 spots top to bottom in list order, skipping bye spots
@@ -1169,22 +1167,32 @@ function arrange(entrants,mode,N){
     return players;
   }
   if(mode!=='skill')return shuffle(entrants.slice());
-  // Skill bands: 1-3, 4-5, 6-9. Fully random inside a band; bands are kept apart and only mix where the counts force it.
+  // Skill bands: 1-3 (low), 4-5 (mid), 6-9 (high). Goal: every first-round game is two players from the SAME band.
+  // 1) Byes: a band with an odd number of players can't pair off evenly, so it gets a bye first (given to a random
+  //    member of that band). Any byes left over go out two at a time to random members of the biggest band, so
+  //    everyone left still pairs within their band and small groups (like the only two highs) still meet. Only if the numbers truly can't work does a game mix two
+  //    neighbouring bands (high v mid or mid v low), never high v low when avoidable.
+  // 2) Pair the remaining players inside their bands at random.
+  // 3) Place the games top to bottom from high to low, and the bye players the same way, so the players who meet
+  //    in round 2 are close in level too.
   const band=e=>e.sl>=6?3:e.sl>=4?2:1;
-  const pool=shuffle(entrants.slice()).sort((a,b)=>band(b)-band(a));   // shuffle first, then a stable sort by band = random within band
-  // Work in groups of four round-1 slots (the two games that feed one round-2 match). Each group takes the next
-  // players by skill, then shuffles them inside the group so a bye in that group lands on a random member of the
-  // band rather than always on its highest level.
-  const order=seedOrder(N),players=new Array(P);let q=0;
-  for(let g=0;g<N/4;g++){
-    const four=order.slice(4*g,4*g+4);
-    const byeSlots=[],playSlots=[];
-    for(let i=0;i<4;i+=2){const a=four[i],b=four[i+1];if(a<=P&&b<=P){playSlots.push(a,b);}else if(a<=P)byeSlots.push(a);else if(b<=P)byeSlots.push(b);}
-    const take=shuffle(pool.slice(q,q+byeSlots.length+playSlots.length));q+=take.length;
-    byeSlots.forEach((sd,i)=>players[sd-1]=take[i]);                              // byes: random members of the group
-    const rest=take.slice(byeSlots.length).sort((a,b)=>band(b)-band(a));           // the rest pair up by band where the group is mixed
-    playSlots.forEach((sd,i)=>players[sd-1]=rest[i]);
-  }
+  const order=seedOrder(N),B=N-P;
+  const left={1:[],2:[],3:[]};shuffle(entrants.slice()).forEach(e=>left[band(e)].push(e));
+  const byes=[],give=k=>byes.push(left[k].pop());
+  let r=B;
+  for(const k of shuffle([1,2,3]))if(r>0&&left[k].length%2===1){give(k);r--;}      // fix odd bands first
+  while(r>=2){const ok=[1,2,3].filter(k=>left[k].length>=2);if(!ok.length)break;   // pairs from the biggest band, so small bands
+    const mx=Math.max(...ok.map(k=>left[k].length)),top=ok.filter(k=>left[k].length===mx),k=top[brRandInt(top.length)];   // (e.g. the only 2 highs) still play each other
+    give(k);give(k);r-=2;}
+  while(r>0){const ok=[1,2,3].filter(k=>left[k].length),w=ok.flatMap(k=>Array(left[k].length).fill(k));give(w[brRandInt(w.length)]);r--;}
+  const playing=[...left[3],...left[2],...left[1]];                                  // high to low, random inside each band
+  const games=[];for(let i=0;i+1<playing.length;i+=2)games.push([playing[i],playing[i+1]]);
+  byes.sort((a,b)=>band(b)-band(a));
+  // which round-1 games are real games and which are byes is fixed by the bracket; fill each kind top to bottom
+  const players=new Array(P);let gi=0,bi=0;
+  for(let i=0;i<N;i+=2){const a=order[i],c=order[i+1];
+    if(a<=P&&c<=P){const g=shuffle(games[gi++].slice());players[a-1]=g[0];players[c-1]=g[1];}
+    else if(a<=P)players[a-1]=byes[bi++];else if(c<=P)players[c-1]=byes[bi++];}
   return players;
 }
 function shuffle(a){const r=new Uint32Array(a.length);crypto.getRandomValues(r);for(let i=a.length-1;i>0;i--){const j=r[i]%(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
